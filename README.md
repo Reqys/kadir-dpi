@@ -45,3 +45,7 @@ Bağlantının ilk paketi (TLS ClientHello) site adını açık halde taşır. A
 - IP adresi üzerinden yapılan engelleri aşmaz.
 - Windows proxy ayarını dikkate almayan programlar etkilenmez.
 - VPN değildir, IP adresini gizlemez.
+
+## Lisans
+
+[MIT](LICENSE)
