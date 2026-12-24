@@ -117,7 +117,7 @@ static class Program
                 return;
             }
             int colon = parts[1].LastIndexOf(':');
-            if (parts[0] != "CONNECT" || colon < 1 || parts[1][(colon + 1)..] != "443" || !Listed(parts[1][..colon]))
+            if (parts[0] != "CONNECT" || colon < 1 || !ushort.TryParse(parts[1][(colon + 1)..], out var port) || port == 0 || !Listed(parts[1][..colon]))
             {
                 await Reply(client, "403 Forbidden", "Bu adres listede yok.\n", "text/plain");
                 return;
@@ -129,10 +129,10 @@ static class Program
             using (var t = new CancellationTokenSource(15_000)) hello = await Tls.ReadFirst(client, t.Token);
             if (hello.Length == 0) return;
 
-            var (server, first, used) = await Upstream.Open(host, 443, hello);
+            var (server, first, used) = await Upstream.Open(host, port, hello);
             using (server)
             {
-                Console.WriteLine($"{DateTime.Now:HH:mm:ss} {host} [{used}]");
+                Console.WriteLine($"{DateTime.Now:HH:mm:ss} {host}:{port} [{used}]");
                 await Net.SendAll(client, first);
                 await Task.WhenAll(Pump(client, server), Pump(server, client));
             }

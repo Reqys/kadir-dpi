@@ -47,7 +47,7 @@ Bağlantının ilk paketi (TLS ClientHello) site adını açık halde taşır. A
 ## Sınırlar
 
 - Yöntemler Discord sunucularıyla test edildi, ancak etkin bir DPI engeline karşı henüz doğrulanmadı.
-- Yalnızca 443 portundaki TLS bağlantılarını kapsar. Discord sesli sohbetinin UDP trafiği araçtan geçmez.
+- Yalnızca TLS bağlantılarını kapsar. Discord sesli sohbetinin UDP trafiği araçtan geçmez.
 - IP adresi üzerinden yapılan engelleri aşmaz.
 - Windows proxy ayarını dikkate almayan programlar etkilenmez.
 - VPN değildir, IP adresini gizlemez.
