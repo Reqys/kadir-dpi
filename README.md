@@ -44,9 +44,14 @@ Bağlantının ilk paketi (TLS ClientHello) site adını açık halde taşır. A
 
 Çalışan yöntem, araç açık kaldığı sürece site başına hatırlanır. Site adresleri şifreli DNS (DoH) ile Cloudflare'dan, olmazsa Google'dan sorulur. İkisine de ulaşılamazsa sistem DNS'i kullanılır.
 
+## Discord ayarı
+
+Discord'un güncelleyicisi engele takılırsa uygulama `Update failed` ekranında kalır. Araç bunu önlemek için `%APPDATA%\discord\settings.json` dosyasına `DESKTOP_TTI_UPDATE_CHECK_DEADLINE_MS: 5000` ekler: Discord güncelleme sunucusuna ulaşamazsa kurulu sürümle açılır. Araç kapanınca bu ayar kalır, istersen satırı elle silebilirsin. `--no-system` ile çalıştırınca dosyaya dokunulmaz.
+
 ## Sınırlar
 
-- Yöntemler Discord sunucularıyla test edildi, ancak etkin bir DPI engeline karşı henüz doğrulanmadı.
+- Discord'un engelli olduğu bir ağda çalıştığı bildirildi, ancak her operatörde çalışacağı garanti değildir.
+- Discord'un güncelleyicisi proxy kullanmaz. Engelli ağda Discord açılır ama kendini güncelleyemez.
 - Yalnızca TLS bağlantılarını kapsar. Discord sesli sohbetinin UDP trafiği araçtan geçmez.
 - IP adresi üzerinden yapılan engelleri aşmaz.
 - Windows proxy ayarını dikkate almayan programlar etkilenmez.

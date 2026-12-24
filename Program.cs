@@ -8,6 +8,7 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Win32;
 
 namespace KadirDpi;
@@ -53,6 +54,7 @@ static class Program
         if (system && !SystemProxy.Enable(PacUrl)) return 1;
         Console.WriteLine($"Kadir DPI çalışıyor: 127.0.0.1:{Port}, {domains.Length} alan adı. Kapatmak için Ctrl+C.");
 
+        if (system) _ = DiscordSettings.Keep();
         _ = AcceptLoop(listener);
         await stop.Task;
         listener.Stop();
@@ -400,6 +402,45 @@ static class SystemProxy
     {
         InternetSetOption(0, 39, 0, 0); // ayarlar değişti
         InternetSetOption(0, 37, 0, 0); // yenile
+    }
+}
+
+static class DiscordSettings
+{
+    const string Name = "DESKTOP_TTI_UPDATE_CHECK_DEADLINE_MS";
+
+    // Discord'un güncelleyicisi proxy kullanmaz ve engelde "Update failed" ile takılır.
+    // Bu ayar, güncelleme sunucusuna ulaşılamazsa Discord'un kurulu sürümle açılmasını sağlar.
+    public static async Task Keep()
+    {
+        Apply();
+        while (true)
+        {
+            await Task.Delay(15_000);
+            // Discord açıkken ayarı geri yazabilir; kapandığında yeniden kontrol et.
+            var open = System.Diagnostics.Process.GetProcessesByName("Discord");
+            foreach (var p in open) p.Dispose();
+            if (open.Length == 0) Apply();
+        }
+    }
+
+    static void Apply()
+    {
+        var file = Path.Combine(Environment.GetEnvironmentVariable("APPDATA") ?? "", "discord", "settings.json");
+        try
+        {
+            if (!File.Exists(file) || JsonNode.Parse(File.ReadAllText(file)) is not JsonObject json) return;
+            if (json[Name] is JsonValue v && v.TryGetValue(out double ms) && ms > 0) return;
+            json[Name] = 5000;
+            var temp = file + ".kadir-dpi";
+            File.WriteAllText(temp, json.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(temp, file, true);
+            Console.WriteLine("Discord ayarlandı: güncelleme sunucusuna ulaşamazsa kurulu sürümle açılacak.");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            Console.WriteLine($"UYARI: Discord ayarı değiştirilemedi: {e.Message}");
+        }
     }
 }
 
