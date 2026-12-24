@@ -8,6 +8,14 @@ Windows için küçük bir yerel proxy. Listedeki sitelere (varsayılan: Discord
 
 ## Kurulum
 
+1. [Releases](https://github.com/Reqys/kadir-dpi/releases/latest) sayfasından `kadir-dpi.exe` dosyasını indirip bir klasöre koy. .NET kurmak gerekmez (Windows 10/11, 64 bit).
+2. Çift tıkla ve pencereyi açık bırak. Exe imzasız olduğu için Windows SmartScreen uyarı verebilir.
+3. Kapatmak için pencerede Ctrl+C'ye bas.
+
+Engeli ölçmek için aynı klasörde terminal açıp `.\kadir-dpi.exe --test` çalıştır.
+
+### Kaynaktan derleme
+
 [.NET 10 SDK](https://dotnet.microsoft.com/download) gerekir.
 
 ```powershell
@@ -15,15 +23,13 @@ dotnet publish -c Release --no-self-contained -o app
 .\app\kadir-dpi.exe
 ```
 
-Kapatmak için pencerede Ctrl+C'ye bas.
-
 | Seçenek | Ne yapar |
 | --- | --- |
 | (yok) | Proxy'yi başlatır ve Windows'un otomatik proxy ayarına ekler, kapanınca geri alır |
 | `--no-system` | Proxy'yi başlatır, Windows ayarına dokunmaz (`127.0.0.1:8881`) |
 | `--test` | Discord'a doğrudan ve her yöntemle bağlanıp sonucu yazar |
 
-Site eklemek için `app\domains.txt` dosyasını düzenleyip aracı yeniden başlat.
+Site eklemek için exe'nin yanında oluşan `domains.txt` dosyasını düzenleyip aracı yeniden başlat.
 
 ## Nasıl çalışır
 

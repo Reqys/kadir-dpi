@@ -24,7 +24,7 @@ static class Program
     {
         Console.OutputEncoding = Encoding.UTF8;
         Console.Title = "Kadir DPI";
-        domains = File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "domains.txt"))
+        domains = LoadDomains()
             .Select(l => l.Split('#')[0].Trim().ToLowerInvariant()).Where(l => l.Length > 0).ToArray();
 
         if (args.Contains("--test")) return await Tests.Run();
@@ -57,6 +57,18 @@ static class Program
         await stop.Task;
         listener.Stop();
         return 0;
+    }
+
+    // domains.txt yoksa exe içindeki varsayılan listeyi kullanır ve düzenlenebilsin diye yanına yazar.
+    static string[] LoadDomains()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "domains.txt");
+        if (File.Exists(path)) return File.ReadAllLines(path);
+        using var r = new StreamReader(typeof(Program).Assembly.GetManifestResourceStream("domains.txt")!);
+        var text = r.ReadToEnd();
+        try { File.WriteAllText(path, text); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return text.Split('\n');
     }
 
     static async Task AcceptLoop(TcpListener listener)
