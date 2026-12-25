@@ -1,5 +1,7 @@
 # Kadir DPI
 
+<img src="logo.png" alt="Kadir DPI logosu" width="160">
+
 Windows için küçük bir yerel proxy. Listedeki sitelere (varsayılan: Discord) giden bağlantılarda, site adına bakarak engelleme yapan DPI sistemlerini aşmayı amaçlar.
 
 - Yönetici yetkisi ve sürücü gerektirmez, dış paket kullanmaz.
