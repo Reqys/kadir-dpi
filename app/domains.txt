@@ -1,0 +1,16 @@
+# Yalnizca bu alan adlari (ve alt alan adlari) araçtan geçer. Diger her sey dogrudan gider.
+discord.com
+discord.gg
+discordapp.com
+discordapp.net
+discord.media
+discordcdn.com
+discord.gift
+discord.new
+discord.dev
+discordstatus.com
+
+# Gerekirse bastaki # isaretini kaldir:
+# roblox.com
+# rbxcdn.com
+# wattpad.com

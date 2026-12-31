@@ -1,5 +1,6 @@
 bin/
 obj/
-app/
+app/*.eski.exe
 .vs/
 *.user
+app/*.logosuz.exe
