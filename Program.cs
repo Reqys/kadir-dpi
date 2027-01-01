@@ -17,8 +17,8 @@ enum Strategy { RecordSplit, Disorder, RecordDisorder, TcpSplit, None }
 
 static class Program
 {
-    const int Port = 8881;
-    static readonly string PacUrl = $"http://127.0.0.1:{Port}/proxy.pac";
+    static int Port = 8881;
+    static string PacUrl => $"http://127.0.0.1:{Port}/proxy.pac";
     static string[] domains = [];
 
     static async Task<int> Main(string[] args)
@@ -29,6 +29,7 @@ static class Program
             .Select(l => l.Split('#')[0].Trim().ToLowerInvariant()).Where(l => l.Length > 0).ToArray();
 
         if (args.Contains("--test")) return await Tests.Run();
+        if (Arg(args, "--port") is { } ps && int.TryParse(ps, out var pn)) Port = pn; // deneme için
 
         var listener = new TcpListener(IPAddress.Loopback, Port);
         listener.Server.ExclusiveAddressUse = true;
@@ -45,6 +46,7 @@ static class Program
         {
             c.Cancel = true;
             if (system) SystemProxy.Restore();
+            DirectMode.Stop();
             stop.TrySetResult();
         }
         using var s1 = PosixSignalRegistration.Create(PosixSignal.SIGINT, OnSignal);
@@ -54,11 +56,19 @@ static class Program
         if (system && !SystemProxy.Enable(PacUrl)) return 1;
         Console.WriteLine($"Kadir DPI çalışıyor: 127.0.0.1:{Port}, {domains.Length} alan adı. Kapatmak için Ctrl+C.");
 
+        if (!args.Contains("--no-direct"))
+            DirectMode.Start(Arg(args, "--hosts-file"), int.TryParse(Arg(args, "--direct-port"), out var dp) ? dp : 443);
         if (system) _ = DiscordSettings.Keep();
         _ = AcceptLoop(listener);
         await stop.Task;
         listener.Stop();
         return 0;
+    }
+
+    static string? Arg(string[] args, string name)
+    {
+        int i = Array.IndexOf(args, name);
+        return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
     }
 
     // domains.txt yoksa exe içindeki varsayılan listeyi kullanır ve düzenlenebilsin diye yanına yazar.
@@ -167,7 +177,7 @@ static class Program
         return Net.SendAll(s, h.Concat(b).ToArray());
     }
 
-    static async Task Pump(Socket from, Socket to)
+    public static async Task Pump(Socket from, Socket to)
     {
         var buf = new byte[32768];
         try
@@ -363,7 +373,152 @@ static class Dns
             catch (Exception e) when (e is HttpRequestException or OperationCanceledException or JsonException or FormatException) { }
         }
         Console.WriteLine($"UYARI: şifreli DNS'e ulaşılamadı, sistem DNS'i kullanılıyor ({host})");
-        return await System.Net.Dns.GetHostAddressesAsync(host, AddressFamily.InterNetwork);
+        // Doğrudan mod hosts dosyasına 127.0.0.1 yazdığı için kendi adresimize dönen yanıtı ele.
+        var sys = (await System.Net.Dns.GetHostAddressesAsync(host, AddressFamily.InterNetwork)).Where(a => !IPAddress.IsLoopback(a)).ToArray();
+        if (sys.Length == 0) throw new IOException("adres çözülemedi");
+        return sys;
+    }
+}
+
+// Proxy ayarını okumayan programlar (Roblox kurucusu ve oyunu) için: adları hosts dosyasıyla
+// 127.0.0.1'e çevirir ve 443'te gelen bağlantıyı site adına (SNI) bakıp aynı yöntemlerle iletir.
+// hosts dosyasına yazmak için yönetici yetkisi gerekir; yoksa bu mod kapalı kalır.
+static class DirectMode
+{
+    const string Begin = "# kadir-dpi BEGIN", End = "# kadir-dpi END";
+
+    // hosts dosyası joker (*.roblox.com) desteklemez; adlar tek tek yazılır. Eksik ad için exe'nin yanına direct.txt eklenebilir.
+    static readonly string[] Roblox =
+    [
+        "roblox.com", "www.roblox.com", "web.roblox.com", "api.roblox.com", "apis.roblox.com", "setup.roblox.com",
+        "clientsettings.roblox.com", "clientsettingscdn.roblox.com", "client-telemetry.roblox.com", "ephemeralcounters.api.roblox.com",
+        "ecsv2.roblox.com", "metrics.roblox.com", "tracing.roblox.com", "lms.roblox.com", "ncs.roblox.com",
+        "auth.roblox.com", "users.roblox.com", "accountsettings.roblox.com", "accountinformation.roblox.com",
+        "twostepverification.roblox.com", "usermoderation.roblox.com", "captcha.roblox.com",
+        "gamejoin.roblox.com", "games.roblox.com", "assetdelivery.roblox.com", "assetgame.roblox.com", "data.roblox.com",
+        "avatar.roblox.com", "thumbnails.roblox.com", "presence.roblox.com", "friends.roblox.com", "contacts.roblox.com",
+        "followings.roblox.com", "chat.roblox.com", "voice.roblox.com", "notifications.roblox.com", "realtime.roblox.com",
+        "realtime-signalr.roblox.com", "privatemessages.roblox.com", "groups.roblox.com", "badges.roblox.com",
+        "inventory.roblox.com", "catalog.roblox.com", "economy.roblox.com", "trades.roblox.com", "billing.roblox.com",
+        "premiumfeatures.roblox.com", "points.roblox.com", "locale.roblox.com", "translations.roblox.com",
+        "gameinternationalization.roblox.com", "textfilter.roblox.com", "develop.roblox.com", "publish.roblox.com",
+        "itemconfiguration.roblox.com", "adconfiguration.roblox.com", "engagementpayouts.roblox.com", "share.roblox.com",
+        "www-assets.roblox.com", "cdn.foundation.roblox.com", "create.roblox.com", "help.roblox.com",
+    ];
+
+    static string? hosts;
+
+    public static void Start(string? hostsFile, int port)
+    {
+        var extra = Path.Combine(AppContext.BaseDirectory, "direct.txt");
+        var names = Roblox.Concat(File.Exists(extra) ? File.ReadAllLines(extra) : [])
+            .Select(l => l.Split('#')[0].Trim().ToLowerInvariant())
+            .Where(l => l.Length > 0 && l.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-') && Program.Listed(l))
+            .Distinct().ToArray();
+        if (names.Length == 0) return; // listede Roblox yoksa bu moda gerek yok
+
+        var listener = new TcpListener(IPAddress.Loopback, port);
+        try { listener.Start(); }
+        catch (SocketException e)
+        {
+            Console.WriteLine($"UYARI: {port} portu açılamadı, proxy kullanmayan programlar (Roblox kurucusu) çalışmayacak: {e.Message}");
+            return;
+        }
+        var path = hostsFile ?? Path.Combine(Environment.SystemDirectory, "drivers", "etc", "hosts");
+        try
+        {
+            var lines = Strip(File.Exists(path) ? File.ReadAllLines(path) : []);
+            File.WriteAllLines(path, [.. lines, Begin, .. names.Select(n => "127.0.0.1 " + n), End]);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            listener.Stop();
+            Console.WriteLine("UYARI: hosts dosyasına yazılamadı. Roblox kurucusu ve oyunu için aracı kapatıp");
+            Console.WriteLine("       exe'ye sağ tıkla > 'Yönetici olarak çalıştır' ile yeniden aç. (Tarayıcı yine çalışır.)");
+            return;
+        }
+        hosts = path;
+        Flush();
+        Console.WriteLine($"Doğrudan mod açık: {names.Length} ad hosts dosyasına eklendi (proxy kullanmayan programlar için).");
+        _ = Accept(listener);
+    }
+
+    public static void Stop()
+    {
+        if (hosts == null) return;
+        try { File.WriteAllLines(hosts, Strip(File.ReadAllLines(hosts))); Flush(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Console.WriteLine($"UYARI: hosts dosyası temizlenemedi: {e.Message}");
+        }
+        hosts = null;
+    }
+
+    // Önceki çalıştırmadan kalan bloğu da temizler.
+    static List<string> Strip(string[] lines)
+    {
+        var keep = new List<string>();
+        bool inside = false;
+        foreach (var l in lines)
+        {
+            if (l.Trim() == Begin) inside = true;
+            else if (l.Trim() == End) inside = false;
+            else if (!inside) keep.Add(l);
+        }
+        return keep;
+    }
+
+    static void Flush()
+    {
+        try
+        {
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ipconfig", "/flushdns")
+                { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true });
+            p?.WaitForExit(5000);
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+    }
+
+    static async Task Accept(TcpListener listener)
+    {
+        while (true)
+        {
+            Socket client;
+            try { client = await listener.AcceptSocketAsync(); }
+            catch (ObjectDisposedException) { return; }
+            catch (SocketException) { continue; }
+            _ = Handle(client);
+        }
+    }
+
+    static async Task Handle(Socket client)
+    {
+        using var _ = client;
+        client.NoDelay = true;
+        string host = "?";
+        try
+        {
+            byte[] hello;
+            using (var t = new CancellationTokenSource(15_000)) hello = await Tls.ReadFirst(client, t.Token);
+            var (off, len) = Tls.FindSni(hello);
+            if (len == 0) return;
+            var name = Encoding.ASCII.GetString(hello, off, len).ToLowerInvariant();
+            if (!Program.Listed(name)) return;
+            host = name;
+
+            var (server, first, used) = await Upstream.Open(host, 443, hello);
+            using (server)
+            {
+                Console.WriteLine($"{DateTime.Now:HH:mm:ss} {host}:443 [{used}, doğrudan]");
+                await Net.SendAll(client, first);
+                await Task.WhenAll(Program.Pump(client, server), Program.Pump(server, client));
+            }
+        }
+        catch (Exception e) when (e is SocketException or IOException or OperationCanceledException or ObjectDisposedException)
+        {
+            if (host != "?") Console.WriteLine($"{DateTime.Now:HH:mm:ss} {host} HATA: {e.Message}");
+        }
+        catch (Exception e) { Console.WriteLine($"{host} beklenmeyen hata: {e}"); }
     }
 }
 
